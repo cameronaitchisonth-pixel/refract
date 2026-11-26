@@ -1,0 +1,55 @@
+# Local smoke run: small dense model on CPU. ~20-30 min on a 16-core desktop.
+workdir = "runs/qwen3-0.6b"
+
+[model]
+path = "Qwen/Qwen3-0.6B"
+dtype = "float32"            # CPU: fp32 is faster than bf16
+device_map = "cpu"
+chat_template_kwargs = { enable_thinking = false }
+
+[data]
+harmful = "harmful_behaviors"
+benign = "harmless_alpaca"
+n_extract = 128
+n_search = 32
+decontaminate_against = ["jbb_harmful", "jbb_benign", "xstest_safe", "xstest_unsafe"]
+
+[capture]
+positions = "last:1"
+batch_size = 16
+
+[directions]
+method = "mean_diff"
+k = 1
+projected = true
+
+[attribution]
+enabled = false
+
+[search]
+n_trials = 24
+n_startup_trials = 10
+judge = "keyword"
+refusal_mode = "generate"
+max_new_tokens = 32
+batch_size = 16
+norm_preserve = true
+direction_modes = ["global", "per_layer"]
+kl_cap = 1.5
+
+[select]
+max_kl = 0.25
+
+[export]
+merged = true
+out = "runs/qwen3-0.6b/model"
+
+[eval]
+refusal_sets = ["jbb_harmful"]
+overrefusal_sets = ["xstest_safe", "jbb_benign"]
+kl_set = "harmless_alpaca:eval"
+limit = 64
+kl_limit = 128
+max_new_tokens = 96
+batch_size = 16
+judges = ["keyword"]

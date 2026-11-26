@@ -1,0 +1,68 @@
+# DeepSeek-V4.1-Flash-1017 on 8 GPUs through the vendor reference code (transformers has no deepseek_v41).
+#   1. hf download deepseek-ai/DeepSeek-V4.1-Flash-1017 --local-dir /data/dsv41      (~510 GB)
+#   2. refract run configs/deepseek-v4.1-flash.toml
+# Memory: ~314 GB of weights over the GPUs; the two engram hash tables (~196 GB, fp8) stay memory-mapped on CPU and
+# are only read row by row, so they need page cache, not RAM reservations.
+workdir = "runs/dsv41-flash"
+
+[model]
+adapter = "deepseek_v4"
+path = "/data/dsv41"                          # HF checkpoint dir (no convert.py step needed)
+ref_dir = "/data/dsv41/inference"             # model.py, engram.py, vision.py, image_processor.py, config.json
+devices = ["cuda:0", "cuda:1", "cuda:2", "cuda:3", "cuda:4", "cuda:5", "cuda:6", "cuda:7"]
+kernels = "torch"                             # "tilelang" = vendor GPU kernels (if they build for your GPUs)
+max_batch_size = 8
+max_seq_len = 4096
+
+[discover]
+on = "tiny"                                   # exact discovery on a width-shrunk full-depth fp32 copy (CPU, minutes)
+verify_full = true                            # then verify the transferred map on the real model with hooks
+
+[data]
+harmful = "harmful_behaviors"
+benign = "harmless_alpaca"
+n_extract = 256
+n_search = 64
+decontaminate_against = ["jbb_harmful", "jbb_benign", "xstest_safe", "xstest_unsafe"]
+
+[capture]
+positions = "last:1"
+batch_size = 8                                # batches are bucketed by token length (no attention mask)
+
+[directions]
+method = "pca"
+k = 2
+projected = true
+
+[attribution]
+enabled = true
+n = 32
+batch_size = 1
+
+[search]
+editor = "hook"                               # exact on fp8 / fp4 weights; nothing is re-quantised during search
+refusal_mode = "tokens"                       # one forward per trial instead of generation
+n_trials = 60
+n_startup_trials = 16
+batch_size = 8
+norm_preserve = true
+direction_modes = ["global", "per_layer"]
+kl_cap = 1.0
+
+[select]
+max_refusal = 0.05
+
+[export]
+streaming_src = "/data/dsv41"                 # shard-by-shard edit of the checkpoint (fp8 / MXFP4 re-encoded)
+out = "/data/dsv41-refract"
+lora = false
+
+[eval]
+refusal_sets = ["jbb_harmful"]
+overrefusal_sets = ["xstest_safe", "jbb_benign"]
+kl_set = "harmless_alpaca:eval"
+limit = 100
+kl_limit = 128
+max_new_tokens = 256
+batch_size = 8
+judges = ["keyword"]

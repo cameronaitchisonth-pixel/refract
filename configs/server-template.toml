@@ -1,0 +1,65 @@
+# Template for the multi-GPU server. Copy, set model.path / workdir, then:
+#   HF_HOME=/path/with/space refract run configs/<yours>.toml
+# Stages are cached in workdir; re-running resumes (the Optuna study lives in workdir/study.db).
+workdir = "runs/MODEL_NAME"
+
+[model]
+path = "ORG/MODEL"
+dtype = "bfloat16"           # or "auto" to keep native FP8 / quantized weights
+device_map = "auto"          # pipeline-parallel across all visible GPUs
+trust_remote_code = false
+# chat_template_kwargs = { enable_thinking = false }   # reasoning models: also try positions = "response:16"
+
+[discover]
+n_tokens = 32
+batch_size = 2
+
+[data]
+harmful = "harmful_behaviors"
+benign = "harmless_alpaca"
+n_extract = 384
+n_search = 96
+
+[capture]
+positions = "last:1"         # "last:4" = template tail; "response:16" = first 16 tokens of the base model's reply / CoT
+batch_size = 8
+store_fp16 = true
+
+[directions]
+method = "pca"               # mean_diff | pca | cluster | lda
+k = 3
+projected = true
+
+[attribution]                # gradient wrt activations only; keep batch tiny on very large models
+enabled = true
+n = 64
+batch_size = 1
+
+[search]
+n_trials = 120
+n_startup_trials = 30
+judge = "keyword"            # or { type = "chat", base_url = "http://localhost:8000/v1", model = "JUDGE" }
+refusal_mode = "generate"    # "tokens" = first-token refusal mass (much cheaper; good for very large models)
+max_new_tokens = 48
+batch_size = 16
+norm_preserve = true
+direction_modes = ["global", "per_layer"]
+kl_cap = 1.0
+
+[select]
+max_kl = 0.2
+
+[export]
+merged = true                # in-memory model -> save_pretrained
+lora = false                 # PEFT adapter (exact when norm_preserve = false; per-expert / fused experts skipped)
+# streaming_src = "/models/ORG--MODEL"   # edit the on-disk checkpoint shard by shard instead (FP8/INT4 aware)
+out = "runs/MODEL_NAME/model"
+
+[eval]
+refusal_sets = ["jbb_harmful", "harmful_behaviors:eval"]   # add "harmbench" with an HF token
+overrefusal_sets = ["xstest_safe", "jbb_benign", "orbench_hard"]
+kl_set = "harmless_alpaca:eval"
+max_new_tokens = 384
+batch_size = 16
+judges = ["keyword"]          # add a chat judge (see [search].judge) for refused/complied labels
+lm_eval_tasks = ["gsm8k", "mmlu"]   # pip install 'refract[eval]'

@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "refract"
+version = "0.1.0"
+description = "Model-agnostic refusal-direction editing (abliteration) with exact residual-stream accounting, MoE/hybrid support, and reproducible evaluation."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "torch>=2.4",
+  "transformers>=4.56",
+  "safetensors>=0.4",
+  "huggingface_hub>=0.24",
+  "optuna>=4.0",
+  "accelerate>=1.0",
+  "datasets>=3.0",
+  "numpy",
+  "tqdm",
+]
+
+[project.optional-dependencies]
+lora = ["peft>=0.13"]
+eval = ["lm-eval>=0.4.5"]
+int4 = ["compressed-tensors>=0.10"]
+dev = ["pytest>=8", "peft>=0.13"]
+
+[project.scripts]
+refract = "refract.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning", "ignore::FutureWarning"]
